@@ -176,10 +176,10 @@ func (c *container) run() (status int, err error) {
 		return 0, err
 	}
 	defer unix.Close(c.sock)
+	defer c.kill()
 	outside, err := c.prepare()
 	if err != nil {
-		c.cmd.Process.Kill()
-		c.cmd.Wait()
+		c.kill() // so that all of stderr is there
 		if msg := strings.TrimSpace(c.stderr.String()); msg != "" {
 			err = fmt.Errorf("%w\n%s", err, msg)
 		}
@@ -190,6 +190,14 @@ func (c *container) run() (status int, err error) {
 		err = &ExitError{status, "the container was out of memory"}
 	}
 	return status, err
+}
+
+// kill ends the container if it hasn't ended by itself.
+func (c *container) kill() {
+	if c.cmd.ProcessState == nil {
+		c.cmd.Process.Kill()
+		c.cmd.Wait()
+	}
 }
 
 // ExitError is an error that comes with an exit status.
@@ -385,8 +393,6 @@ func (c *container) supervise(outside []*os.File) (int, error) {
 	for _, p := range o.Ports {
 		l, err := network.Publish(p, network.Addr(c.state.Slot))
 		if err != nil {
-			c.cmd.Process.Kill()
-			c.cmd.Wait()
 			return 0, err
 		}
 		defer l.Close()
@@ -420,7 +426,9 @@ func (c *container) supervise(outside []*os.File) (int, error) {
 		output.Go(func() { io.Copy(o.Stderr, outside[2]) })
 	}
 
-	if err := send(c.sock, struct{}{}); err != nil {
+	// The first process may have failed already and be gone. Its reason is still
+	// in the socket then.
+	if err := send(c.sock, struct{}{}); err != nil && !errors.Is(err, unix.EPIPE) {
 		return 0, err
 	}
 	var failed reply
