@@ -90,7 +90,7 @@ system calls and the network. `internal/image` does the same with layers that
 want to write outside of their directory, and has a fuzz test for it:
 `go test -fuzz FuzzUnpack ./internal/image`.
 
-They pass on Linux 6.8 and 6.18.
+They pass on Linux 6.8 and 6.18, and on GitHub's machines with x86-64 and arm64.
 
 ## Speed
 
