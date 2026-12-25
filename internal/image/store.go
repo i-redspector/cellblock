@@ -198,6 +198,7 @@ func (s *Store) Pull(ctx context.Context, ref Ref, log io.Writer) (*Image, error
 		return nil, err
 	}
 	defer unlock()
+	s.removeOldTmp()
 	for id, dir := range ready {
 		err := os.Rename(dir, s.LayerDir(id))
 		if err != nil && !errors.Is(err, fs.ErrExist) {
@@ -218,6 +219,17 @@ func (s *Store) Pull(ctx context.Context, ref Ref, log io.Writer) (*Image, error
 		return nil, err
 	}
 	return img, os.Rename(file, s.imageFile(img.Name))
+}
+
+// removeOldTmp deletes what a pull has left behind if it was killed.
+func (s *Store) removeOldTmp() {
+	dir := filepath.Join(s.Dir, "tmp")
+	entries, _ := os.ReadDir(dir)
+	for _, e := range entries {
+		if fi, err := e.Info(); err == nil && time.Since(fi.ModTime()) > 24*time.Hour {
+			os.RemoveAll(filepath.Join(dir, e.Name()))
+		}
+	}
 }
 
 // fetchLayer downloads a layer completely and checks it before the first byte

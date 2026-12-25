@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -77,6 +78,9 @@ func TestPullAndRemove(t *testing.T) {
 	reg.Push("a:1", regtest.Image{Layers: [][]byte{base}})
 	reg.Push("b:1", regtest.Image{Layers: [][]byte{base, top}, Config: map[string]any{"Cmd": []string{"/bin/tool"}}})
 	s := newStore(t)
+	old := filepath.Join(s.Dir, "tmp/pull-old")
+	os.Mkdir(old, 0o700)
+	os.Chtimes(old, time.Time{}, time.Now().Add(-48*time.Hour))
 
 	b, err := pull(t, s, reg.Name("b:1"))
 	if err != nil {
