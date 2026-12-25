@@ -36,7 +36,7 @@ jobs:
       - run: sudo ./cellblock run -memory 256m -cpus 1 debian:stable-slim sh -c 'apt-get update && apt-get install -y --no-install-recommends curl'
       - run: |
           sudo ./cellblock run -p 8080:80 nginx:alpine &
-          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8080/ | grep -q nginx
+          curl --retry 20 --retry-all-errors --retry-delay 1 -fsS http://127.0.0.1:8080/ | grep -q nginx
           sudo ./cellblock ps
           sudo pkill -TERM -x cellblock
           wait
