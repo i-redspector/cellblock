@@ -207,8 +207,10 @@ func TestRun(t *testing.T) {
 	if r := probe("exit", "42"); r.status != 42 {
 		t.Errorf("exit 42: %v", r)
 	}
-	if r := cell("run", "-entrypoint", "/missing", img); r.status != 127 {
-		t.Errorf("missing command: %v, want status 127", r)
+	for range 30 { // the answer used to get lost once in a while
+		if r := cell("run", "-net=false", "-entrypoint", "/missing", img); r.status != 127 {
+			t.Errorf("missing command: %v, want status 127", r)
+		}
 	}
 	if r := cell("run", "-entrypoint", "/etc/passwd", img); r.status != 126 {
 		t.Errorf("command that isn't a program: %v, want status 126", r)
@@ -393,6 +395,15 @@ func TestHostFilesAreGone(t *testing.T) {
 	name, content := secret(t)
 	want(t, probe("search", name, content), "ok")
 	want(t, probe("chroot", name, content), "ok")
+	// Not even their mounts are left.
+	r := probe("cat", "/proc/self/mountinfo")
+	for l := range strings.Lines(strings.TrimSuffix(r.out, "ok")) {
+		f := strings.Fields(l)
+		kind := f[slices.Index(f, "-")+1]
+		if (f[4] == "/") != (kind == "overlay") || !slices.Contains([]string{"overlay", "proc", "sysfs", "tmpfs", "devpts", "mqueue", "devtmpfs"}, kind) {
+			t.Errorf("unexpected mount %q", l)
+		}
+	}
 	all := []string{"-cap-add", "ALL", "--"}
 	want(t, probe(append(all, "search", name, content)...), "ok")
 	want(t, probe(append(all, "chroot", name, content)...), "ok")
@@ -463,7 +474,7 @@ func TestSymlinksInImage(t *testing.T) {
 		t.Errorf("%d files next to the secret, want 1", len(e))
 	}
 	for _, d := range []string{"proc", "sys", "dev"} {
-		i := push("link-"+d, nil, regtest.Symlink(d, hostDir))
+		i := push("link-"+d, nil, regtest.Symlink(d, "tmp"))
 		if r := cell("run", i, "id"); r.status != 125 {
 			t.Errorf("image with a symlink at /%s: %v, want it to be refused", d, r)
 		}

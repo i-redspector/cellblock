@@ -237,18 +237,23 @@ func TestLimitThatCannotBeSet(t *testing.T) {
 // cleans up.
 func TestParentKilled(t *testing.T) {
 	needRoot(t)
-	c := background(t, "run", img, "sleep")
-	pid := child(t, c.Process.Pid)
-	if r := cell("ps"); strings.Count(r.out, "sleep") != 1 {
-		t.Errorf("ps: %v", r)
+	for _, name := range []string{"sleep", "orphan"} {
+		c := background(t, "run", img, name)
+		pid := child(t, c.Process.Pid)
+		if r := cell("ps"); strings.Count(r.out, name) != 1 {
+			t.Errorf("ps: %v", r)
+		}
+		c.Process.Kill()
+		c.Wait()
+		if name == "sleep" {
+			waitGone(t, pid)
+		}
+		if r := cell("ps"); r.status != 0 || strings.Contains(r.out, name) {
+			t.Errorf("ps: %v", r)
+		}
+		waitGone(t, pid)
+		checkClean(t)
 	}
-	c.Process.Kill()
-	c.Wait()
-	waitGone(t, pid)
-	if r := cell("ps"); r.status != 0 || strings.Contains(r.out, "sleep") {
-		t.Errorf("ps: %v", r)
-	}
-	checkClean(t)
 }
 
 // checkClean looks for anything that containers have left behind.
@@ -390,7 +395,9 @@ func TestRootless(t *testing.T) {
 	want(t, run(img, "search", name, content), "ok")
 	want(t, run("-cap-add", "ALL", img, "chroot", name, content), "ok")
 	want(t, run("-v", filepath.Dir(name)+":/data:ro", img, "cat", "/data/secret"), content+"ok")
-	want(t, run("-v", filepath.Dir(name)+":/data", img, "write", "/data/secret", "x"), "EACCES")
+	if uid == other { // otherwise the file belongs to the user
+		want(t, run("-v", filepath.Dir(name)+":/data", img, "write", "/data/secret", "x"), "EACCES")
+	}
 	want(t, run("-v", home+":/data", img, "write", "/data/new", "x"), "ok")
 	want(t, run("-v", home+":/data:ro", img, "write", "/data/new", "x"), "EROFS")
 	if r := run("-memory", "10m", img, "id"); r.status != 125 {

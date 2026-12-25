@@ -54,6 +54,7 @@ var probes = map[string]func(args []string) error{
 	"stderr":   func([]string) error { return os.WriteFile("/dev/stderr", []byte("by name\n"), 0) },
 	"killall":  func([]string) error { return unix.Kill(-1, unix.SIGKILL) },
 	"sleep":    func([]string) error { fmt.Println("started"); time.Sleep(time.Minute); return nil },
+	"orphan":   orphan,
 	"stubborn": stubborn,
 	"handler":  handler,
 	"tty":      tty,
@@ -221,6 +222,15 @@ func stubborn([]string) error {
 	fmt.Println("started")
 	time.Sleep(time.Minute)
 	return nil
+}
+
+// orphan turns off the signal that would end it with its parent.
+func orphan([]string) error {
+	runtime.LockOSThread()
+	if err := unix.Prctl(unix.PR_SET_PDEATHSIG, 0, 0, 0, 0); err != nil {
+		return err
+	}
+	return stubborn(nil)
 }
 
 func handler([]string) error {
