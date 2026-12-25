@@ -30,8 +30,9 @@ const (
 
 // The firewall. Containers can open connections to the outside, but not to the
 // host, to each other or to link-local addresses, where clouds serve the
-// host's credentials. Nothing outside can open one to a container; published
-// ports come in through the host, see Publish.
+// host's credentials. Nobody can open one to a container, which is also what
+// separates the containers. Published ports come in through the host, see
+// Publish.
 const rules = `
 add table inet cellblock
 flush table inet cellblock
@@ -43,7 +44,6 @@ table inet cellblock {
 	}
 	chain forward {
 		type filter hook forward priority filter; policy accept;
-		iifname "cblk*" oifname "cblk*" drop
 		iifname "cblk*" meta nfproto ipv6 drop
 		iifname "cblk*" ip saddr != ` + subnet + ` drop
 		iifname "cblk*" ip daddr 169.254.0.0/16 drop
