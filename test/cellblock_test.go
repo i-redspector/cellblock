@@ -378,13 +378,16 @@ func TestKernelFiles(t *testing.T) {
 // secret puts a file on the host and returns its name and content. If it shows
 // up in a container, the container is not closed.
 func secret(t *testing.T) (name, content string) {
-	name = filepath.Join(t.TempDir(), "secret")
+	d, err := os.MkdirTemp(dir, "secret-")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Permissions must not be what hides it.
+	os.Chmod(d, 0o755)
+	name = filepath.Join(d, "secret")
 	content = "secret of " + t.Name()
 	if err := os.WriteFile(name, []byte(content), 0o644); err != nil {
 		t.Fatal(err)
-	}
-	for d := filepath.Dir(name); d != "/"; d = filepath.Dir(d) {
-		os.Chmod(d, 0o755)
 	}
 	return name, content
 }
