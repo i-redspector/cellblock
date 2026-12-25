@@ -1,0 +1,42 @@
+name: test
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-24.04-arm]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: test -z "$(gofmt -l .)"
+      - run: go vet ./...
+      # Ubuntu forbids user namespaces to programs without an AppArmor profile.
+      - run: sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0
+      - run: go test -race ./...
+      - run: sudo -E "$(which go)" test -race -v ./...
+      - run: go test -run '^$' -fuzz FuzzUnpack -fuzztime 30s ./internal/image
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+      - run: CGO_ENABLED=0 go build ./cmd/cellblock
+      # Docker is running on this machine, with its own firewall rules.
+      - run: sudo ./cellblock run alpine wget -qO /dev/null https://go.dev/
+      - run: sudo ./cellblock run -memory 256m -cpus 1 debian:stable-slim sh -c 'apt-get update && apt-get install -y --no-install-recommends curl'
+      - run: |
+          sudo ./cellblock run -p 8080:80 nginx:alpine &
+          curl --retry 20 --retry-connrefused --retry-delay 1 -fsS http://127.0.0.1:8080/ | grep -q nginx
+          sudo ./cellblock ps
+          sudo pkill -TERM -x cellblock
+          wait
